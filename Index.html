@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>نظام إدارة طلبات مكتب الطباعة</title>
+    <style>
+        :root {
+            --primary-color: #2c3e50;
+            --accent-color: #e74c3c;
+            --success-color: #2ecc71;
+            --bg-color: #f5f6fa;
+            --card-bg: #ffffff;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            margin: 0;
+            padding: 20px;
+            color: #333;
+        }
+
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 30px;
+            padding: 20px;
+            background-color: var(--primary-color);
+            color: white;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+
+        header h1 {
+            margin: 0;
+            font-size: 24px;
+        }
+
+        /* فورم إضافة طلب جديد */
+        .order-form {
+            background-color: var(--card-bg);
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+            margin-bottom: 30px;
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .order-form input, .order-form textarea {
+            padding: 12px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            font-size: 15px;
+            font-family: inherit;
+        }
+
+        .order-form input[type="text"] {
+            flex: 2;
+            min-width: 200px;
+        }
+
+        .order-form textarea {
+            flex: 3;
+            min-width: 250px;
+            height: 45px;
+            resize: none;
+        }
+
+        .order-form button {
+            flex: 1;
+            min-width: 120px;
+            background-color: var(--accent-color);
+            color: white;
+            border: none;
+            border-radius: 6px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .order-form button:hover {
+            background-color: #c0392b;
+        }
+
+        /* قائمة الطلبات غير الكاملة */
+        .orders-section {
+            background-color: var(--card-bg);
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+        }
+
+        .orders-section h2 {
+            margin-top: 0;
+            border-bottom: 2px solid #eee;
+            padding-bottom: 10px;
+            color: var(--primary-color);
+        }
+
+        .orders-list {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+        }
+
+        .order-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 15px;
+            border-bottom: 1px solid #eee;
+            animation: fadeIn 0.3s ease-in;
+        }
+
+        .order-item:last-child {
+            border-bottom: none;
+        }
+
+        .order-details {
+            flex-grow: 1;
+        }
+
+        .order-title {
+            font-weight: bold;
+            font-size: 16px;
+            color: #2c3e50;
+            margin-bottom: 5px;
+        }
+
+        .order-desc {
+            color: #7f8c8d;
+            font-size: 14px;
+        }
+
+        .order-time {
+            font-size: 11px;
+            color: #bdc3c7;
+            margin-top: 5px;
+        }
+
+        /* أزرار التحكم بالطلب */
+        .order-actions {
+            display: flex;
+            gap: 10px;
+        }
+
+        .btn-complete {
+            background-color: var(--success-color);
+            color: white;
+            border: none;
+            padding: 8px 15px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        .btn-complete:hover {
+            background-color: #27ae60;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <header>
+            <h1>قسم الطلبات غير المكتملة 🖨️</h1>
+            <p>أي تحديث هنا يظهر فوراً على بقية الشاشات</p>
+        </header>
+
+        <form class="order-form" id="addOrderForm">
+            <input type="text" id="customerName" placeholder="اسم الزبون أو رقم الهاتف" required>
+            <textarea id="orderDetails" placeholder="تفاصيل الطلب (مثال: طباعة ملزمة A4 ملون 50 صفحة)" required></textarea>
+            <button type="submit">إضافة الطلب</button>
+        </form>
+
+        <div class="orders-section">
+            <h2>الطلبات المتبقية حالياً (<span id="ordersCount">0</span>)</h2>
+            <ul class="orders-list" id="ordersList">
+                </ul>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+        import { getFirestore, collection, addDoc, onSnapshot, doc, deleteDoc, query, orderBy } 
+        from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+        // إعدادات مكتب الطباعة الخاصة بك (تم التحديث بنجاح)
+        const firebaseConfig = {
+            apiKey: "AIzaSyDv3kP0oFk8p7F0AiQBZaVl-KV0n-1AZN4",
+            authDomain: "print-shop-9164f.firebaseapp.com",
+            projectId: "print-shop-9164f",
+            storageBucket: "print-shop-9164f.firebasestorage.app",
+            messagingSenderId: "585670209719",
+            appId: "1:585670209719:web:1d05d835ab33227aa1dd32",
+            measurementId: "G-NHZTM5MQMV"
+        };
+
+        // تهيئة الـ Firebase
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        const ordersCol = collection(db, "incomplete_orders");
+
+        // عناصر الواجهة
+        const addOrderForm = document.getElementById('addOrderForm');
+        const ordersList = document.getElementById('ordersList');
+        const ordersCount = document.getElementById('ordersCount');
+
+        // 1. إضافة طلب جديد إلى السحابة
+        addOrderForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const customerName = document.getElementById('customerName').value.trim();
+            const orderDetails = document.getElementById('orderDetails').value.trim();
+
+            try {
+                await addDoc(ordersCol, {
+                    customer: customerName,
+                    details: orderDetails,
+                    createdAt: new Date().getTime() // ترتيب حسب وقت الإضافة
+                });
+                addOrderForm.reset();
+            } catch (error) {
+                console.error("حدث خطأ أثناء إضافة الطلب: ", error);
+            }
+        });
+
+        // 2. الاستماع اللحظي للتغيرات (Real-time sync)
+        const q = query(ordersCol, orderBy("createdAt", "desc"));
+        onSnapshot(q, (snapshot) => {
+            ordersList.innerHTML = '';
+            ordersCount.textContent = snapshot.size;
+
+            if (snapshot.size === 0) {
+                ordersList.innerHTML = `<li style="text-align: center; color: #7f8c8d; padding: 20px;">لا توجد طلبات غير مكتملة حالياً. عمل رائع! 🎉</li>`;
+                return;
+            }
+
+            snapshot.forEach((docSnap) => {
+                const order = docSnap.data();
+                const orderId = docSnap.id;
+
+                const li = document.createElement('li');
+                li.className = 'order-item';
+                li.innerHTML = `
+                    <div class="order-details">
+                        <div class="order-title">${order.customer}</div>
+                        <div class="order-desc">${order.details}</div>
+                        <div class="order-time">مضاف منذ: ${new Date(order.createdAt).toLocaleTimeString('ar-EG', {hour: '2-digit', minute:'2-digit'})}</div>
+                    </div>
+                    <div class="order-actions">
+                        <button class="btn-complete" onclick="completeOrder('${orderId}')">تم الإنجاز ✓</button>
+                    </div>
+                `;
+                ordersList.appendChild(li);
+            });
+        });
+
+        // 3. حذف الطلب (عند الضغط على "تم الإنجاز") لكي يختفي من كل الحاسبات
+        window.completeOrder = async (id) => {
+            if(confirm("هل أنت متأكد من إكمال هذا الطلب وإزالته من القائمة؟")) {
+                try {
+                    await deleteDoc(doc(db, "incomplete_orders", id));
+                } catch (error) {
+                    console.error("حدث خطأ أثناء حذف الطلب: ", error);
+                }
+            }
+        };
+    </script>
+</body>
+</html>
